@@ -1,0 +1,95 @@
+{% extends "base.html" %}
+{% block title %}Content Planner · CampaignCraft AI{% endblock %}
+{% block content %}
+<div class="head">
+  <div><h1>Social Media Content Planner</h1><p>A ready-to-post calendar. Days, times and formats come from the engagement model; captions follow your brand voice.</p></div>
+</div>
+
+<form class="card" id="form" autocomplete="off">
+  <div class="row r4">
+    <label>Brand<input type="text" name="brand" id="brand" value="GreenLeaf"></label>
+    <label>Product<input type="text" name="product" id="product" value="GlowSerum"></label>
+    <label>Key benefit<input type="text" name="usp" id="usp" value="visible glow in 14 days"></label>
+    <label>Industry<input type="text" name="industry" id="industry" value="organic skincare"></label>
+  </div>
+  <div class="row r4">
+    <label>Audience<select name="audience" id="audience">{% for k,v in audiences.items() %}<option value="{{k}}" {{ 'selected' if k=='millennials' }}>{{v}}</option>{% endfor %}</select></label>
+    <label>Goal<select name="goal" id="goal">{% for g in goals %}<option value="{{g}}" {{ 'selected' if g=='sales' }}>{{g|title}}</option>{% endfor %}</select></label>
+    <label>Tone<select name="tone" id="tone">{% for t in tones %}<option value="{{t}}" {{ 'selected' if t=='friendly' }}>{{t|title}}</option>{% endfor %}</select></label>
+    <label>Offer<input type="text" name="offer" id="offer" value="20% off your first order"></label>
+  </div>
+  <div class="row r3" style="align-items:end">
+    <div><div style="font-size:12.5px;font-weight:600;color:#334155;margin-bottom:6px">Platforms</div>
+      <div class="chips">{% for c in channels %}<label class="chip"><input type="checkbox" name="channels" value="{{c}}" {{ 'checked' if c in ['Instagram','LinkedIn','Facebook'] }}><span>{{c}}</span></label>{% endfor %}</div></div>
+    <div class="row r2"><label>Calendar length<select id="days"><option value="7">7 days</option><option value="14" selected>14 days</option><option value="28">28 days</option></select></label>
+      <label>Posting intensity<select id="intensity"><option value="light">Light</option><option value="standard" selected>Standard</option><option value="heavy">Heavy</option></select></label></div>
+    <div><button class="btn" id="go" type="submit">▤ Build calendar</button></div>
+  </div>
+</form>
+<div id="out" style="margin-top:18px"></div>
+{% endblock %}
+{% block scripts %}
+<script>
+const E = Charts.esc;
+const form = document.getElementById("form"), out = document.getElementById("out");
+const cls = (p) => "p-" + p.split(" ")[0];
+
+// Pre-fill from the campaign generator if the user just came from there.
+try {
+  const b = JSON.parse(sessionStorage.getItem("brief") || "null");
+  if (b) {
+    ["brand", "product", "usp", "industry", "audience", "goal", "tone", "offer"].forEach(k => { const el = document.getElementById(k); if (el && b[k] != null) el.value = b[k]; });
+    form.querySelectorAll('input[name=channels]').forEach(cb => cb.checked = b.channels.includes(cb.value));
+  }
+} catch (e) {}
+
+form.addEventListener("submit", async (ev) => {
+  ev.preventDefault();
+  const fd = new FormData(form), body = Object.fromEntries(fd.entries());
+  body.channels = fd.getAll("channels");
+  body.days = document.getElementById("days").value; body.intensity = document.getElementById("intensity").value;
+  const btn = document.getElementById("go"); btn.disabled = true;
+  try {
+    const r = await fetch("/api/planner", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+    const d = await r.json(); if (!r.ok) throw new Error(d.error);
+    render(d);
+  } catch (e) { out.innerHTML = '<div class="err">' + E(e.message) + "</div>"; }
+  btn.disabled = false;
+});
+
+function render(d) {
+  const start = new Date(d.start + "T00:00:00"), offset = (start.getDay() + 6) % 7;
+  const byDate = {}; d.posts.forEach(p => (byDate[p.date] = byDate[p.date] || []).push(p));
+  const cells = []; for (let i = 0; i < offset; i++) cells.push(null);
+  for (let i = 0; i < d.days; i++) { const dt = new Date(start); dt.setDate(start.getDate() + i); cells.push(dt); }
+  let cal = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"].map(x => `<div class="dow">${x}</div>`).join("");
+  cells.forEach(dt => {
+    if (!dt) { cal += '<div></div>'; return; }
+    const key = dt.getFullYear() + "-" + String(dt.getMonth() + 1).padStart(2, "0") + "-" + String(dt.getDate()).padStart(2, "0");
+    const ps = byDate[key] || [];
+    cal += `<div class="day ${ps.length ? "" : "off"}"><div class="d">${dt.getDate()} ${dt.toLocaleString("en", { month: "short" })}</div>` +
+      ps.map(p => `<button type="button" class="post ${cls(p.platform)}" data-id="${p.id}">${E(p.platform)}<small>${p.time} · ${E(p.format)}</small></button>`).join("") + "</div>";
+  });
+  const legend = d.summary.map(s => `<span><i class="${cls(s.platform)}"></i>${E(s.platform)} · ${s.posts} posts · avg ${s.avg_er}%</span>`).join("");
+  const sumRows = d.summary.map(s => `<tr><td><b>${E(s.platform)}</b></td><td>${s.best_days.join(", ")}</td><td>${s.formats.map(E).join(", ")}</td><td>${s.posts}</td><td><b>${s.avg_er}%</b></td></tr>`).join("");
+  out.innerHTML = `
+    <div class="grid g-main">
+      <div class="card"><h2>${d.posts.length} posts planned · ${d.start} → ${d.end}</h2><div class="legend" style="margin:6px 0 12px">${legend}</div><div class="cal">${cal}</div></div>
+      <div class="card detail" id="detail"><h2>Post details</h2><div class="empty">Select a post on the calendar to see its caption, hashtags and predicted engagement.</div></div>
+    </div>
+    <div class="card" style="margin-top:16px"><h2>Schedule logic</h2><div class="sub">Best weekdays and formats per platform, chosen by the model. Average predicted engagement for the plan: <b>${d.avg_er}%</b></div>
+      <table><thead><tr><th>Platform</th><th>Best days</th><th>Formats (ranked)</th><th>Posts</th><th>Avg predicted ER</th></tr></thead><tbody>${sumRows}</tbody></table></div>`;
+  out.querySelectorAll(".post").forEach(btn => btn.addEventListener("click", () => {
+    out.querySelectorAll(".post").forEach(b => b.classList.remove("sel")); btn.classList.add("sel");
+    const p = d.posts.find(x => x.id == btn.dataset.id);
+    document.getElementById("detail").innerHTML = `<h2>${E(p.platform)} · ${E(p.format)}</h2>
+      <div class="sub">${p.weekday} ${p.date} at ${p.time} · pillar: ${E(p.pillar)}</div>
+      <p style="background:#f8fafc;border:1px solid var(--line);padding:12px;border-radius:10px;margin:0 0 10px">${E(p.caption)}</p>
+      <p>${p.hashtags.map(h => `<span class="tag">${E(h)}</span>`).join("") || '<span class="metric">No hashtags recommended here</span>'}</p>
+      <div class="gauge"><span class="big">${p.predicted_er}%</span><span class="metric">predicted engagement rate</span></div>`;
+  }));
+  const first = out.querySelector(".post"); if (first) first.click();
+}
+form.requestSubmit();
+</script>
+{% endblock %}

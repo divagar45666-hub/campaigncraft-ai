@@ -1,0 +1,15 @@
+{% extends "base.html" %}
+{% block title %}Saved Campaigns · CampaignCraft AI{% endblock %}
+{% block content %}
+<div class="head"><div><h1>Saved Campaigns</h1><p>Every generated campaign is stored locally in SQLite. Click one to reopen it.</p></div><a class="btn" href="/campaign">✦ New campaign</a></div>
+<div class="card"><table><thead><tr><th>#</th><th>Created</th><th>Brand</th><th>Goal</th><th>Strength score</th></tr></thead><tbody id="rows"></tbody></table><div id="empty" class="empty" hidden>No campaigns yet. Generate your first one.</div></div>
+{% endblock %}
+{% block scripts %}
+<script>
+fetch("/api/campaigns").then(r => r.json()).then(rows => {
+  if (!rows.length) { document.getElementById("empty").hidden = false; return; }
+  document.getElementById("rows").innerHTML = rows.map(r => `<tr class="click" onclick="location='/campaign?id=${r.id}'"><td>${r.id}</td><td>${r.created_at.replace("T", " ")}</td><td><b>${Charts.esc(r.brand)}</b></td><td><span class="tag">${Charts.esc(r.goal)}</span></td>
+    <td><div style="display:grid;grid-template-columns:1fr 40px;gap:8px;align-items:center;max-width:220px"><div class="bar-track"><div class="bar-fill" style="width:${r.score}%"></div></div><b>${r.score}</b></div></td></tr>`).join("");
+});
+</script>
+{% endblock %}

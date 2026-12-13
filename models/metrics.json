@@ -1,0 +1,75 @@
+{
+  "best_model": "Gradient Boosting",
+  "n_rows": 6000,
+  "n_train": 4800,
+  "n_test": 1200,
+  "test_r2": 0.8595,
+  "test_mae": 0.6974,
+  "test_mape": 18.68,
+  "comparison": [
+    {
+      "model": "Ridge Regression",
+      "cv_r2": 0.6292,
+      "test_r2": 0.6314,
+      "test_mae": 1.1451
+    },
+    {
+      "model": "Random Forest",
+      "cv_r2": 0.7965,
+      "test_r2": 0.8101,
+      "test_mae": 0.7947
+    },
+    {
+      "model": "Gradient Boosting",
+      "cv_r2": 0.8489,
+      "test_r2": 0.8595,
+      "test_mae": 0.6974
+    }
+  ],
+  "feature_importance": [
+    {
+      "feature": "platform",
+      "importance": 0.7631
+    },
+    {
+      "feature": "post_type",
+      "importance": 0.3358
+    },
+    {
+      "feature": "hour",
+      "importance": 0.3022
+    },
+    {
+      "feature": "weekday",
+      "importance": 0.0573
+    },
+    {
+      "feature": "audience",
+      "importance": 0.0512
+    },
+    {
+      "feature": "paid_boost",
+      "importance": 0.044
+    },
+    {
+      "feature": "hashtags",
+      "importance": 0.0425
+    },
+    {
+      "feature": "caption_len",
+      "importance": 0.0269
+    },
+    {
+      "feature": "tone",
+      "importance": 0.0234
+    },
+    {
+      "feature": "has_cta",
+      "importance": 0.0196
+    },
+    {
+      "feature": "has_emoji",
+      "importance": 0.0028
+    }
+  ]
+}

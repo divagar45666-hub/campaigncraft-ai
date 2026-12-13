@@ -1,0 +1,76 @@
+{% extends "base.html" %}
+{% block title %}Engagement Predictor · CampaignCraft AI{% endblock %}
+{% block content %}
+<div class="head">
+  <div><h1>Engagement Predictor</h1><p>Test a post before you publish it. The model predicts its engagement rate and tells you which changes would lift it most.</p></div>
+</div>
+
+<div class="grid g-main">
+  <form class="card" id="form" autocomplete="off">
+    <div class="row r3">
+      <label>Platform<select id="platform">{% for p in platforms %}<option>{{p}}</option>{% endfor %}</select></label>
+      <label>Format<select id="post_type"></select></label>
+      <label>Audience<select id="audience">{% for k,v in audiences.items() %}<option value="{{k}}" {{ 'selected' if k=='millennials' }}>{{v}}</option>{% endfor %}</select></label>
+    </div>
+    <div class="row r3">
+      <label>Tone<select id="tone">{% for t in tones %}<option value="{{t}}" {{ 'selected' if t=='friendly' }}>{{t|title}}</option>{% endfor %}</select></label>
+      <label>Day<select id="weekday">{% for d in weekdays %}<option value="{{loop.index0}}" {{ 'selected' if d=='Mon' }}>{{d}}</option>{% endfor %}</select></label>
+      <label><span>Hour: <b id="hourOut"></b></span><input type="range" id="hour" min="0" max="23" value="15"></label>
+    </div>
+    <div class="row r2">
+      <label><span>Caption length: <b id="capOut"></b> characters</span><input type="range" id="caption_len" min="20" max="400" value="140"></label>
+      <label><span>Hashtags: <b id="tagOut"></b></span><input type="range" id="hashtags" min="0" max="10" value="8"></label>
+    </div>
+    <div class="chips">
+      <label class="chip"><input type="checkbox" id="has_cta"><span>Has call-to-action</span></label>
+      <label class="chip"><input type="checkbox" id="has_emoji" checked><span>Uses emoji</span></label>
+      <label class="chip"><input type="checkbox" id="paid_boost"><span>Paid boost</span></label>
+    </div>
+  </form>
+
+  <div class="card" id="result"><div class="empty">Adjust the post settings to see a live prediction.</div></div>
+</div>
+{% endblock %}
+{% block scripts %}
+<script>
+const TYPES = {{ types|tojson }}, DEFAULTS = {{ defaults|tojson }};
+const $ = (id) => document.getElementById(id), E = Charts.esc;
+const h12 = (h) => ((h % 12) || 12) + (h < 12 ? " AM" : " PM");
+
+function fillTypes() {
+  $("post_type").innerHTML = TYPES[$("platform").value].map(t => `<option value="${t}">${t.replace("_", " ")}</option>`).join("");
+}
+function applyDefaults() {
+  const d = DEFAULTS[$("platform").value];
+  // Start from a deliberately sub-optimal post so the suggestions have something to improve.
+  $("caption_len").value = 260; $("hashtags").value = Math.min(d.hashtags + 4, 10);
+  $("has_cta").checked = false; $("has_emoji").checked = !!d.has_emoji; $("paid_boost").checked = false;
+}
+function sync() { $("hourOut").textContent = h12(+$("hour").value); $("capOut").textContent = $("caption_len").value; $("tagOut").textContent = $("hashtags").value; }
+
+let timer;
+function schedule() { sync(); clearTimeout(timer); timer = setTimeout(predict, 150); }
+
+async function predict() {
+  const body = {
+    platform: $("platform").value, post_type: $("post_type").value, audience: $("audience").value, tone: $("tone").value,
+    weekday: $("weekday").value, hour: $("hour").value, caption_len: $("caption_len").value, hashtags: $("hashtags").value,
+    has_cta: $("has_cta").checked, has_emoji: $("has_emoji").checked, paid_boost: $("paid_boost").checked,
+  };
+  const r = await fetch("/api/predict", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+  const d = await r.json();
+  if (!r.ok) { $("result").innerHTML = '<div class="err">' + E(d.error) + "</div>"; return; }
+  const vcls = "v-" + d.label.split(" ")[0];
+  $("result").innerHTML = `
+    <h2>Predicted engagement</h2>
+    <div class="gauge" style="margin:6px 0"><span class="big">${d.predicted_er}%</span><span class="verdict ${vcls}">${d.label}</span></div>
+    <p class="metric">Better than <b style="display:inline">${d.percentile}%</b> of historical posts · typical for ${E(body.platform)} with this tone and audience: <b style="display:inline">${d.platform_typical}%</b></p>
+    <h3 style="margin:16px 0 8px">How to improve it</h3>
+    ${d.suggestions.length ? d.suggestions.map(s => `<div class="sug"><span>${E(s.label)}</span><b>+${s.uplift_pct}%</b></div>`).join("") : '<div class="sug"><span>This post is already close to the best configuration the model knows.</span><b>✓</b></div>'}`;
+}
+
+$("platform").addEventListener("change", () => { fillTypes(); applyDefaults(); schedule(); });
+document.querySelectorAll("#form select, #form input").forEach(el => { if (el.id !== "platform") el.addEventListener("input", schedule); });
+fillTypes(); applyDefaults(); sync(); predict();
+</script>
+{% endblock %}

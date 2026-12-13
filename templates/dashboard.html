@@ -1,0 +1,49 @@
+{% extends "base.html" %}
+{% block title %}Analytics · CampaignCraft AI{% endblock %}
+{% block content %}
+<div class="head">
+  <div><h1>Business Analytics Dashboard</h1><p id="period">Last 30 days vs the 30 days before</p></div>
+  <a class="btn" href="/campaign">✦ New campaign</a>
+</div>
+
+<div class="grid g5" id="kpis"></div>
+
+<div class="grid g-main" style="margin-top:16px">
+  <div class="card"><h2>Weekly engagement rate</h2><div class="sub">Impression-weighted engagement rate (%), last 16 weeks</div><div id="trend"></div></div>
+  <div class="card"><h2>AI insights</h2><div class="sub">Generated from your post history</div><ul class="insights" id="insights"></ul></div>
+</div>
+
+<div class="grid g3" style="margin-top:16px">
+  <div class="card"><h2>Channel performance</h2><div class="sub">Engagement rate (%) by platform</div><div id="platforms"></div></div>
+  <div class="card"><h2>Top formats</h2><div class="sub">Best platform · format combinations</div><div id="formats"></div></div>
+  <div class="card"><h2>Conversion funnel</h2><div class="sub">All posts, last 180 days</div><div id="funnel"></div></div>
+</div>
+
+<div class="grid g2" style="margin-top:16px">
+  <div class="card"><h2>When does your audience engage?</h2><div class="sub">Engagement rate (%) by weekday and time block</div><div id="heat"></div></div>
+  <div class="card"><h2>What drives engagement? <span class="tag teal" id="modelTag"></span></h2><div class="sub">Permutation feature importance of the prediction model (drop in R² when shuffled)</div><div id="importance"></div></div>
+</div>
+{% endblock %}
+{% block scripts %}
+<script>
+const nf = (n) => Charts.fmt(n);
+fetch("/api/analytics").then(r => r.json()).then(d => {
+  document.getElementById("period").textContent = "Last 30 days vs the previous 30 days · data through " + d.period_end;
+  const defs = [["Impressions", "impressions", nf], ["Engagement rate", "engagement_rate", v => v + "%"], ["Clicks", "clicks", nf], ["Conversions", "conversions", nf], ["Posts published", "posts", nf]];
+  document.getElementById("kpis").innerHTML = defs.map(([l, k, f]) => {
+    const x = d.kpis[k], up = x.delta >= 0;
+    return `<div class="card kpi"><div class="label">${l}</div><div class="value">${f(x.value)}</div><div class="delta ${up ? "up" : "down"}">${up ? "▲" : "▼"} ${Math.abs(x.delta)}% <span style="color:#94a3b8;font-weight:500">vs prev.</span></div></div>`;
+  }).join("");
+  Charts.line(document.getElementById("trend"), d.weekly.map(w => w.week), [{ name: "ER", values: d.weekly.map(w => w.er), color: Charts.C.brand, area: true }], { fmt: v => v.toFixed(1) + "%", label: "Weekly engagement rate" });
+  document.getElementById("insights").innerHTML = d.insights.map(i => `<li>${Charts.esc(i)}</li>`).join("");
+  Charts.hbars(document.getElementById("platforms"), d.by_platform.map(p => ({ label: p.platform, value: p.er, text: p.er + "%" })), { labelW: "110px" });
+  Charts.hbars(document.getElementById("formats"), d.top_formats.slice(0, 6).map(p => ({ label: p.label, value: p.er, text: p.er + "%" })), { labelW: "150px", color: Charts.C.teal });
+  Charts.funnel(document.getElementById("funnel"), d.funnel);
+  Charts.heatmap(document.getElementById("heat"), d.heatmap);
+  document.getElementById("modelTag").textContent = d.model.name + " · R² " + d.model.r2;
+  const names = { platform: "Platform", post_type: "Post format", hour: "Posting hour", weekday: "Weekday", audience: "Audience", tone: "Tone", caption_len: "Caption length", hashtags: "Hashtag count", has_cta: "Call-to-action", has_emoji: "Emoji use", paid_boost: "Paid boost" };
+  const max = Math.max(...d.model.importance.map(i => i.importance));
+  Charts.hbars(document.getElementById("importance"), d.model.importance.map(i => ({ label: names[i.feature] || i.feature, value: i.importance, text: (i.importance / max * 100).toFixed(0) + "%" })), { labelW: "130px", color: Charts.C.brand });
+});
+</script>
+{% endblock %}

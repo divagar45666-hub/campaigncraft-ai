@@ -1,0 +1,117 @@
+{% extends "base.html" %}
+{% block title %}Campaign Generator · CampaignCraft AI{% endblock %}
+{% block content %}
+<div class="head">
+  <div><h1>AI Marketing Campaign Generator</h1><p>Describe your business once. Get strategy, channel plan, ad copy, budget split and predicted performance.</p></div>
+</div>
+
+<form class="card" id="form" autocomplete="off">
+  <div class="row r3">
+    <label>Brand name<input type="text" name="brand" value="GreenLeaf" required></label>
+    <label>Industry<input type="text" name="industry" value="organic skincare"></label>
+    <label>Product / service<input type="text" name="product" value="GlowSerum" required></label>
+  </div>
+  <div class="row r2">
+    <label>Key benefit (USP)<input type="text" name="usp" value="visible glow in 14 days"></label>
+    <label>Offer (optional)<input type="text" name="offer" value="20% off your first order"></label>
+  </div>
+  <div class="row r4">
+    <label>Target audience<select name="audience">{% for k,v in audiences.items() %}<option value="{{k}}" {{ 'selected' if k=='millennials' }}>{{v}}</option>{% endfor %}</select></label>
+    <label>Campaign goal<select name="goal">{% for g in goals %}<option value="{{g}}" {{ 'selected' if g=='sales' }}>{{g|title}}</option>{% endfor %}</select></label>
+    <label>Brand tone<select name="tone">{% for t in tones %}<option value="{{t}}" {{ 'selected' if t=='friendly' }}>{{t|title}}</option>{% endfor %}</select></label>
+    <div class="row r2" style="gap:10px">
+      <label>Budget (₹)<input type="number" name="budget" value="150000" min="1000" step="1000"></label>
+      <label>Weeks<input type="number" name="weeks" value="4" min="1" max="12"></label>
+    </div>
+  </div>
+  <div>
+    <div style="font-size:12.5px;font-weight:600;color:#334155;margin-bottom:6px">Channels</div>
+    <div class="chips">
+      {% for c in channels %}<label class="chip"><input type="checkbox" name="channels" value="{{c}}" {{ 'checked' if c in ['Instagram','Facebook','YouTube Shorts','Email'] }}><span>{{c}}</span></label>{% endfor %}
+    </div>
+  </div>
+  <div style="display:flex;gap:12px;align-items:center"><button class="btn" id="go" type="submit">✦ Generate campaign</button><span id="status" style="color:var(--muted)"></span></div>
+</form>
+
+<div id="out" style="margin-top:18px"></div>
+{% endblock %}
+{% block scripts %}
+<script>
+const E = Charts.esc, inr = (n) => "₹" + Math.round(n).toLocaleString("en-IN");
+const form = document.getElementById("form"), out = document.getElementById("out");
+
+form.addEventListener("submit", async (ev) => {
+  ev.preventDefault();
+  const fd = new FormData(form), body = Object.fromEntries(fd.entries());
+  body.channels = fd.getAll("channels");
+  if (!body.channels.length) { out.innerHTML = '<div class="err">Select at least one channel.</div>'; return; }
+  const btn = document.getElementById("go"); btn.disabled = true; document.getElementById("status").textContent = "Generating…";
+  try {
+    const r = await fetch("/api/campaign", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+    const d = await r.json();
+    if (!r.ok) throw new Error(d.error || "Request failed");
+    sessionStorage.setItem("brief", JSON.stringify(d.brief));
+    render(d);
+    document.getElementById("status").textContent = "Saved as campaign #" + d.id;
+  } catch (e) { out.innerHTML = '<div class="err">' + E(e.message) + "</div>"; document.getElementById("status").textContent = ""; }
+  btn.disabled = false;
+});
+
+function render(d) {
+  const r = d.result, b = d.brief;
+  const chCards = r.channels.map(c => {
+    const slots = c.slots.map(s => `<span class="tag">${s.day} ${s.time} · ${E(s.format)} <b>${s.predicted_er}%</b></span>`).join("");
+    const ads = c.ads.map(a => `<div class="ad"><small>Ad variant ${a.variant}</small><b>${E(a.headline)}</b>${E(a.body)}<br><span class="cta">${E(a.cta)}</span></div>`).join("");
+    const seq = c.sequence.map(s => `<div class="ad"><small>Day ${s.day}</small><b>${E(s.subject)}</b>${E(s.outline)}<br><span class="cta">${E(s.cta)}</span></div>`).join("");
+    return `<div class="ch-card">
+      <h3>${E(c.channel)}<span class="tag teal">${c.budget_pct}% · ${inr(c.budget)}</span></h3>
+      <div class="grid g3" style="margin:10px 0">
+        <div class="metric"><b>${c.predicted_er ? c.predicted_er + "%" : "-"}</b>${c.predicted_er ? "predicted ER (best slots)" : "email plan"}</div>
+        <div class="metric"><b>${Charts.fmt(c.est_reach)}</b>est. reach</div>
+        <div class="metric"><b>${c.est_conversions}</b>est. conversions</div>
+      </div>
+      <div class="metric">Formats: <b style="display:inline;font-size:13px">${c.formats.map(E).join(", ")}</b> · ${E(c.cadence)}</div>
+      ${slots ? `<div style="margin:8px 0 2px" class="metric">Best slots</div>${slots}` : ""}${ads}${seq}</div>`;
+  }).join("");
+
+  const t = r.kpis.totals;
+  out.innerHTML = `
+  <div class="grid g-main">
+    <div class="card">
+      <div class="score">
+        <div class="ring" style="--p:${r.score}"><b>${r.score}</b></div>
+        <div><h2>${E(r.name)}</h2><div class="tagline">${E(r.tagline)}</div>
+        <div class="sub" style="margin:6px 0 0">${E(r.score_note)}${r.llm_enhanced ? " · copy polished by Claude" : ""}</div></div>
+      </div>
+      <p style="margin:14px 0 6px"><b>Big idea.</b> ${E(r.big_idea)}</p>
+      <div>${r.cta_options.map(c => `<span class="tag">${E(c)}</span>`).join("")}</div>
+    </div>
+    <div class="card"><h2>Expected outcomes</h2><div class="sub">Conservative model-based estimate for ${inr(b.budget)} over ${b.weeks} weeks</div>
+      <div class="grid g2">
+        <div class="metric"><b>${Charts.fmt(t.impressions)}</b>impressions</div><div class="metric"><b>${Charts.fmt(t.engagements)}</b>engagements</div>
+        <div class="metric"><b>${Charts.fmt(t.clicks)}</b>clicks</div><div class="metric"><b>${t.conversions}</b>conversions</div>
+      </div>
+      <p class="metric" style="margin-top:10px">${r.kpis.cost_per_conversion ? "Est. cost per conversion <b style='display:inline'>" + inr(r.kpis.cost_per_conversion) + "</b>" : ""}</p>
+      <p style="margin:6px 0 0">${r.kpis.focus.map(k => `<span class="tag">${E(k)}</span>`).join("")}</p>
+    </div>
+  </div>
+
+  <div class="grid g2" style="margin-top:16px">
+    <div class="card"><h2>Messaging pillars</h2><div class="sub">Rotate these themes across every channel</div>
+      ${r.pillars.map((p, i) => `<p style="margin:8px 0"><b>${i + 1}. ${E(p.name)}</b><br><span style="color:#475569">${E(p.message)}</span></p>`).join("")}</div>
+    <div class="card"><h2>Budget allocation</h2><div class="sub">ML-weighted by goal and predicted channel performance</div><div id="bud"></div>
+      <h2 style="margin-top:14px">Timeline</h2><div class="timeline" style="margin-top:8px">${r.phases.map(p => `<div class="phase"><div class="w">${p.weeks}</div><div><b>${E(p.phase)}</b><br><span style="color:#475569">${E(p.focus)}</span></div></div>`).join("")}</div></div>
+  </div>
+
+  <div class="card" style="margin-top:16px"><h2>Channel plans &amp; ad copy</h2><div class="sub">Slots and formats are the model's top predictions for your audience and tone</div>
+    <div class="grid g2" style="margin-top:8px">${chCards}</div></div>
+  <div style="margin-top:14px"><a class="btn ghost" href="/planner">▤ Build the content calendar from this brief →</a></div>`;
+  Charts.hbars(document.getElementById("bud"), r.channels.map(c => ({ label: c.channel, value: c.budget, text: c.budget_pct + "%" })), { labelW: "110px" });
+  out.scrollIntoView({ behavior: "smooth" });
+}
+
+// Load a saved campaign when opened from the history page (?id=)
+const qid = new URLSearchParams(location.search).get("id");
+if (qid) fetch("/api/campaigns/" + qid).then(r => r.json()).then(d => d.payload && render(d.payload));
+</script>
+{% endblock %}
