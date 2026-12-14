@@ -23,7 +23,7 @@ Describe your business once and get a complete campaign: strategy, channel plan,
 Requires Python 3.10+.
 
 ```bash
-git clone https://github.com/i-divagar/campaigncraft-ai.git
+git clone https://github.com/divagar45666-hub/campaigncraft-ai.git
 cd campaigncraft-ai
 pip install -r requirements.txt
 python -m ml.generate_data     # (optional) regenerate the synthetic dataset, seed 42
